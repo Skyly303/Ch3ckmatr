@@ -31,7 +31,8 @@
 "use strict";
 var $ = function (id) { return document.getElementById(id); };
 var worker, ready = false, queue = [], pending = [], active = null, last = null;
-var depth = 16, side = "auto", opener_ = window.opener, replyOrigin = null;
+var depth = 16, side = "auto", replyOrigin = null;
+var opener_ = window.opener || (window.parent !== window ? window.parent : null);
 try { depth = +localStorage.getItem("sfxDepth") || 16; } catch (e) {}
 $("depth").value = depth; $("dl").textContent = depth;
 
@@ -112,6 +113,13 @@ $("depth").oninput = function () { $("dl").textContent = this.value; };
 $("depth").onchange = function () { depth = +this.value; try { localStorage.setItem("sfxDepth", depth); } catch (e) {} analyze(); };
 $("side").onchange = function () { side = this.value; analyze(); };
 $("again").onclick = analyze;
+
+document.addEventListener("keydown", function (e) {
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key === "e" || e.key === "E")) {
+    e.preventDefault();
+    if (opener_ && replyOrigin) try { opener_.postMessage({ type: "sfx-toggle" }, replyOrigin); } catch (x) {}
+  }
+});
 
 startEngine();
 if (opener_) { try { opener_.postMessage({ type: "sfx-ready" }, "*"); } catch (e) {} }
