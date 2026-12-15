@@ -110,8 +110,8 @@
     svg.setAttribute("viewBox", "0 0 800 800");
     svg.setAttribute("style", "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:150");
     poly = document.createElementNS(NS, "polygon");
-    poly.setAttribute("fill", "#ffffff"); poly.setAttribute("fill-opacity", "0.85");
-    poly.setAttribute("stroke", "#000000"); poly.setAttribute("stroke-opacity", "0.8"); poly.setAttribute("stroke-width", "2");
+    poly.setAttribute("fill", "#7fc46a"); poly.setAttribute("fill-opacity", "0.85");
+    poly.setAttribute("stroke", "#2d5a1e"); poly.setAttribute("stroke-opacity", "0.6"); poly.setAttribute("stroke-width", "2");
     svg.appendChild(poly); boardEl.appendChild(svg);
     return true;
   }
