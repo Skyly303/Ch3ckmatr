@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Stockfish 19</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{color-scheme:dark}
+  body{margin:0;padding:14px;background:#262421;color:#e8e6e3;font:14px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  h1{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+  .dim{color:#9a9794}.row{display:flex;justify-content:space-between;gap:8px;margin:8px 0}
+  #eval{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;min-width:90px}
+  .evalrow{display:flex;align-items:center;gap:12px}
+  .bar{flex:1;height:14px;background:#1a1a1a;border-radius:7px;overflow:hidden;border:1px solid #3d3a37}
+  #fill{height:100%;width:50%;background:#f2f2f2;transition:width .25s}
+  #best{font-weight:700;color:#7fc46a}
+  #pv{color:#bdbab6;word-break:break-word;min-height:2.8em}
+  input[type=range]{width:100%;accent-color:#7fa650}
+  select,button{background:#3a3733;color:#e8e6e3;border:1px solid #4d4944;border-radius:5px;padding:4px 8px;font:inherit;cursor:pointer}
+  #status{margin-top:10px}
+</style></head><body>
+<h1><span>Stockfish 19</span><span class="dim" id="link">waiting for chess.com…</span></h1>
+<div class="evalrow"><div id="eval">–</div><div class="bar"><div id="fill"></div></div></div>
+<div class="row"><span class="dim">Best move</span><span id="best">–</span></div>
+<div id="pv"></div>
+<div class="row"><span>Search depth</span><b id="dl">16</b></div>
+<input id="depth" type="range" min="1" max="30" value="16">
+<div class="row">
+  <select id="side"><option value="auto">Side to move: auto</option><option value="w">White to move</option><option value="b">Black to move</option></select>
+  <button id="again">Re-analyze</button>
+</div>
+<div id="status" class="dim">Starting engine…</div>
+<script>
+"use strict";
+var $ = function (id) { return document.getElementById(id); };
+var worker, ready = false, queue = [], pending = [], active = null, last = null;
+var depth = 16, side = "auto", opener_ = window.opener, replyOrigin = null;
+try { depth = +localStorage.getItem("sfxDepth") || 16; } catch (e) {}
+$("depth").value = depth; $("dl").textContent = depth;
+
+function post(c) { if (ready) worker.postMessage(c); else queue.push(c); }
+
+function parseInfo(line) {
+  if (line.indexOf("info ") !== 0 || line.indexOf(" pv ") < 0) return null;
+  var d = / depth (\d+)/.exec(line), s = / score (cp|mate) (-?\d+)/.exec(line);
+  if (!d || !s || / (lowerbound|upperbound)/.test(line)) return null;
+  return { depth: +d[1], type: s[1], value: +s[2], pv: line.split(" pv ")[1].trim().split(/\s+/) };
+}
+function fmt(sc) {
+  if (sc.mate !== undefined) return sc.mate === 0 ? "0-1" : (sc.mate < 0 ? "-" : "") + "M" + Math.abs(sc.mate);
+  var v = sc.cp / 100, s = Math.abs(v).toFixed(1);
+  return s === "0.0" ? "0.0" : (v < 0 ? "-" : "") + s;
+}
+function winPct(sc) {
+  if (sc.mate !== undefined) return sc.mate > 0 ? 100 : 0;
+  var cp = Math.max(-1500, Math.min(1500, sc.cp));
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+}
+function reply(m) { if (opener_ && replyOrigin) try { opener_.postMessage(m, replyOrigin); } catch (e) {} }
+
+function startEngine() {
+  worker = new Worker("engine/stockfish-19-lite-single.js");
+  worker.onmessage = function (ev) { onLine(String(ev.data)); };
+  worker.onerror = function (ev) { $("status").textContent = "Engine error: " + (ev.message || "could not start"); };
+  worker.postMessage("uci");
+}
+function onLine(line) {
+  if (line === "uciok") {
+    ready = true; worker.postMessage("setoption name Hash value 32"); worker.postMessage("isready");
+    queue.splice(0).forEach(function (c) { worker.postMessage(c); });
+    $("status").textContent = "Engine ready"; return;
+  }
+  if (line.indexOf("bestmove") === 0) {
+    var id = pending.shift();
+    if (!active || active.id !== id) return;
+    var mv = line.split(/\s+/)[1];
+    if (!mv || mv === "(none)") { $("best").textContent = "–"; $("pv").textContent = ""; $("status").textContent = "No legal moves (game over)"; reply({ type: "sfx-move", key: active.key, uci: "(none)" }); return; }
+    $("best").textContent = mv;
+    $("status").textContent = "Done · depth " + (last ? last.depth : depth);
+    reply({ type: "sfx-move", key: active.key, uci: mv, done: true });
+    return;
+  }
+  if (!active || pending.length > 1) return;
+  var info = parseInfo(line); if (!info) return;
+  var sign = active.turn === "w" ? 1 : -1;
+  var sc = info.type === "mate" ? { mate: info.value * sign } : { cp: info.value * sign };
+  last = { depth: info.depth };
+  $("eval").textContent = fmt(sc); $("fill").style.width = winPct(sc).toFixed(1) + "%";
+  $("best").textContent = info.pv[0]; $("pv").textContent = info.pv.slice(0, 8).join(" ");
+  $("status").textContent = "Depth " + info.depth + " / " + depth + " …";
+  if (info.depth >= Math.min(6, depth)) reply({ type: "sfx-move", key: active.key, uci: info.pv[0], depth: info.depth });
+}
+
+var position = null;
+function analyze() {
+  if (!position) return;
+  var turn = side === "auto" ? position.turn : side, ep = side === "auto" ? position.ep : "-";
+  var fen = position.placement + " " + turn + " " + position.castling + " " + ep + " 0 1";
+  if (pending.length) post("stop");
+  active = { id: Date.now() + Math.random(), key: position.key, turn: turn };
+  pending.push(active.id); last = null;
+  $("eval").textContent = "…"; $("best").textContent = "…"; $("pv").textContent = ""; $("status").textContent = "Thinking…";
+  post("position fen " + fen); post("go depth " + depth);
+}
+
+window.addEventListener("message", function (ev) {
+  if (ev.source !== opener_ || !ev.data || ev.data.type !== "sfx-position") return;
+  replyOrigin = ev.origin;
+  var m = ev.data;
+  if (!/^[1-8pnbrqkPNBRQK\/]+$/.test(m.placement) || !/^[wb]$/.test(m.turn) || !/^([KQkq]+|-)$/.test(m.castling) || !/^([a-h][36]|-)$/.test(m.ep)) return;
+  position = m; $("link").textContent = "connected";
+  analyze();
+});
+$("depth").oninput = function () { $("dl").textContent = this.value; };
+$("depth").onchange = function () { depth = +this.value; try { localStorage.setItem("sfxDepth", depth); } catch (e) {} analyze(); };
+$("side").onchange = function () { side = this.value; analyze(); };
+$("again").onclick = analyze;
+
+startEngine();
+if (opener_) { try { opener_.postMessage({ type: "sfx-ready" }, "*"); } catch (e) {} }
+else $("link").textContent = "open via the bookmarklet";
+</script></body></html>
