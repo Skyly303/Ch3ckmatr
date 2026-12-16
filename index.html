@@ -1,24 +1,27 @@
 <!doctype html>
 <html lang="en"><head>
- <link rel="shortcut icon" type="image/x-icon" href="ch3ckmatr.png">
+ <link rel="shortcut icon" type="image/png" href="ch3ckmatr.png">
 <meta charset="utf-8"><title>Ch3ckmatr bookmarklet</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:dark}
 body{max-width:620px;margin:40px auto;padding:0 16px;background:#262421;color:#e8e6e3;font:16px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-a.bm{display:inline-block;background:#7fa650;color:#fff;font-weight:700;padding:10px 18px;border-radius:8px;text-decoration:none;cursor:grab}
+h1{display:flex;align-items:center;gap:10px}
+h1 img{width:40px;height:40px}
+a.bm{display:inline-flex;align-items:center;gap:8px;background:#7fa650;color:#fff;font-weight:700;padding:8px 18px 8px 12px;border-radius:8px;text-decoration:none;cursor:grab}
+a.bm img{width:26px;height:26px;display:block}
 code{background:#1f1d1b;padding:1px 5px;border-radius:4px}.dim{color:#9a9794}
 </style></head><body>
-<h1>Ch3ckmatr</h1>
-<p><a class="bm" id="bm" href="#">Ch3ckmatr</a></p>
+<h1><img src="ch3ckmatr.png" alt="">Ch3ckmatr</h1>
+<p><a class="bm" id="bm" href="#" title="Ch3ckmatr"><img src="ch3ckmatr.png" alt="">Ch3ckmatr</a></p>
 <ol>
 <li>Show your bookmarks bar (<code>Ctrl+Shift+B</code>) and <b>drag the green button onto it</b>.</li>
 <li>Open a chess.com analysis board, puzzle, bot game or finished game and click the bookmark.</li>
-<li>A floating panel shows the evaluation and best move, and an arrow is drawn on the board. Drag the panel by its title bar.</li>
-<li><code>Ctrl+E</code> hides or shows the panel and arrow.</li>
+<li>A floating panel shows the evaluation and best move, and an arrow is drawn on the board. Drag the panel by its title bar. A spinning pawn sits in the bottom left corner of the page.</li>
+<li><code>Ctrl+E</code> hides or shows the panel, arrow and pawn.</li>
 <li>Click the bookmark again to switch it off.</li>
 </ol>
-<p class="dim">Only for analysis and bot games. When using this bookmarklet in any way, you accept it is NOT my fault you get banned for using this bookmarklet!</p>
+<p class="dim">Only for analysis and bot games.</p>
 <script>
 function bookmarklet(HELPER) {
   "use strict";
@@ -26,7 +29,8 @@ function bookmarklet(HELPER) {
   if (W.__sfxBM) { W.__sfxBM.stop(); return; }
 
   var ORIGIN = new URL(HELPER).origin;
-  var panel = null, frame = null, pop = null, hidden = false;
+  var PAWN = new URL("ch3ckmatr.png", HELPER).href;
+  var panel = null, frame = null, pop = null, hidden = false, spinner = null, spinStyle = null;
   var START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
   var boardEl = null, svg = null, poly = null;
   var candidate = null, analyzed = null, prevGrid = null, lost = {}, current = null, timer = null;
@@ -69,6 +73,19 @@ function bookmarklet(HELPER) {
     bar.addEventListener("pointerup", function () { drag = null; });
   }
 
+  /* ---------- spinning pawn, bottom left of the page ---------- */
+  function buildSpinner() {
+    spinStyle = document.createElement("style");
+    spinStyle.textContent = "@keyframes sfxspin{to{transform:rotateY(360deg)}}";
+    document.documentElement.appendChild(spinStyle);
+    spinner = document.createElement("img");
+    spinner.src = PAWN;
+    spinner.alt = "";
+    spinner.style.cssText = "position:fixed;left:16px;bottom:16px;width:64px;height:64px;z-index:2147483646;" +
+      "pointer-events:none;animation:sfxspin 3s linear infinite;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45));";
+    document.documentElement.appendChild(spinner);
+  }
+
   function fallbackToPopup() {
     if (!frame) return;
     if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
@@ -83,10 +100,12 @@ function bookmarklet(HELPER) {
   document.addEventListener("securitypolicyviolation", onCsp);
 
   buildPanel();
+  buildSpinner();
 
   /* ---------- show / hide (Ctrl+E) ---------- */
   function applyHidden() {
     if (panel) panel.style.display = hidden ? "none" : "block";
+    if (spinner) spinner.style.display = hidden ? "none" : "";
     if (svg) svg.style.display = hidden ? "none" : "";
   }
   function toggleHidden() { hidden = !hidden; applyHidden(); }
@@ -256,6 +275,8 @@ function bookmarklet(HELPER) {
     document.removeEventListener("securitypolicyviolation", onCsp);
     if (svg && svg.parentNode) svg.parentNode.removeChild(svg);
     if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+    if (spinner && spinner.parentNode) spinner.parentNode.removeChild(spinner);
+    if (spinStyle && spinStyle.parentNode) spinStyle.parentNode.removeChild(spinStyle);
     try { if (pop) pop.close(); } catch (e) {}
     delete W.__sfxBM;
   }
