@@ -1,4 +1,7 @@
-Ch3ckmatr bookmarklet, only for analysis, bots and not allowed for use in online games. No cheating!
+<h1 align="center">Ch3ckmatr Bookmarklet</h1>
+
+> .[!TIP]
+> Only for analysis, bots and not allowed for use in online games. No cheating!
 
 > [!NOTE]
 > When using this bookmarklet in any way. You accept that if you get banned from this, I have no responsibility at all from your punishment!
