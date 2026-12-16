@@ -18,7 +18,8 @@ code{background:#1f1d1b;padding:1px 5px;border-radius:4px}.dim{color:#9a9794}
 <li>Show your bookmarks bar (<code>Ctrl+Shift+B</code>) and <b>drag the green button onto it</b>.</li>
 <li>Open a chess.com analysis board, puzzle, bot game or finished game and click the bookmark.</li>
 <li>A floating panel shows the evaluation and the top 3 moves. On the board, the best move is a green arrow, the second a yellow arrow and the third a red arrow. Drag the panel by its title bar.</li>
-<li>Every move you step through gets a rating (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder). The latest one shows as a badge on the board, and the panel keeps a White vs Black count with accuracy and an estimated rating. Needs Auto-analyze on; switch “Move ratings” off in the panel to hide them.</li>
+<li>Every move you step through gets a rating (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder). The panel keeps a White vs Black count with accuracy and an estimated rating. Needs Auto-analyze on. “Move ratings” shows or hides the table; “Ratings on board” (off by default) adds the latest rating as a badge on the board.</li>
+<li class="dim">Updated the files? Delete the old bookmark and drag the green button again, because a bookmark stores its own copy of the code.</li>
 <li><code>Ctrl+E</code> hides or shows the panel and arrows.</li>
 <li>Click the bookmark again to switch it off.</li>
 </ol>
@@ -29,8 +30,10 @@ function bookmarklet(HELPER) {
   var W = window;
   if (W.__sfxBM) { W.__sfxBM.stop(); return; }
 
+  var VER = 4;                                   // must match BV in helper.html
   var ORIGIN = new URL(HELPER).origin;
-  var panel = null, frame = null, pop = null, hidden = false;
+  HELPER += (HELPER.indexOf("?") < 0 ? "?" : "&") + "v=" + VER;   // bypass a cached old helper
+  var panel = null, frame = null, pop = null, hidden = false, barEl = null;
   var PANEL_H = Math.max(420, Math.min(800, W.innerHeight - 32));
   var START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
   // best -> second -> third : green, yellow, red  [fill, stroke, size]
@@ -55,7 +58,7 @@ function bookmarklet(HELPER) {
     panel = document.createElement("div");
     panel.style.cssText = "position:fixed;top:16px;right:16px;width:340px;height:" + PANEL_H + "px;z-index:2147483647;" +
       "background:#262421;border:1px solid #4d4944;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.55);overflow:hidden;";
-    var bar = document.createElement("div");
+    var bar = barEl = document.createElement("div");
     bar.textContent = "Ch3ckmatr \u00b7 Ctrl+E hide";
     bar.style.cssText = "height:24px;line-height:24px;padding:0 10px;background:#1f1d1b;color:#9a9794;" +
       "font:12px -apple-system,Segoe UI,Roboto,Arial,sans-serif;cursor:move;user-select:none;touch-action:none;";
@@ -274,7 +277,10 @@ function bookmarklet(HELPER) {
     var t = target();
     if (!t || ev.source !== t || ev.origin !== ORIGIN || !ev.data) return;
     var m = ev.data;
-    if (m.type === "sfx-ready") { if (current) send(current.msg); }
+    if (m.type === "sfx-ready") {
+      if (m.ver !== VER) { if (barEl) { barEl.textContent = "Ch3ckmatr \u00b7 old helper.html - refresh the page / re-upload"; barEl.style.color = "#ff7769"; } }
+      if (current) send(current.msg);
+    }
     else if (m.type === "sfx-toggle") toggleHidden();
     else if (m.type === "sfx-move" && current && m.key === current.key) {
       if (Array.isArray(m.moves) && m.moves.length) drawMoves(m.moves.slice(0, 3).map(String)); else clearArrow();
@@ -301,7 +307,7 @@ function bookmarklet(HELPER) {
     }
     prevGrid = g;
     var msg = { type: "sfx-position", placement: placement(g), turn: turn, castling: cast, ep: ep, flipped: read.flipped,
-                start: isStart, page: location.pathname, prevKey: played ? prevKey : null, played: played };
+                bv: VER, start: isStart, page: location.pathname, prevKey: played ? prevKey : null, played: played };
     msg.key = [msg.placement, turn, cast, ep].join(" ");
     current = { key: msg.key, msg: msg, flipped: read.flipped };
     send(msg);

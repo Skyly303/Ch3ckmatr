@@ -50,6 +50,7 @@
   #gate input{margin-top:2px;accent-color:#7fa650}
   #unlock{background:#7fa650;border-color:#7fa650;color:#fff;font-weight:700;padding:7px 20px}
   .hidden{display:none!important}
+  #warn{background:#5a2323;border:1px solid #a33;border-radius:6px;padding:6px 8px;margin:0 0 10px;font-size:12.5px}
 </style></head><body>
 
 <div id="gate">
@@ -60,6 +61,7 @@
 </div>
 
 <h1><span>Ch3ckmatr</span><span class="dim" id="link">waiting for chess.com…</span></h1>
+<div id="warn" class="hidden"></div>
 <div class="evalrow"><div id="eval">–</div><div class="bar"><div id="fill"></div></div></div>
 <div class="row"><span class="dim">Best move</span><span id="best">–</span></div>
 <div class="row hidden" id="bookrow"><span class="dim">Book move</span><span id="book">–</span></div>
@@ -71,6 +73,7 @@
 <div class="row"><span>Opening</span><select id="opening"><option value="">None (engine only)</option></select></div>
 <div class="row"><span>Auto-analyze</span><label class="sw"><input type="checkbox" id="auto" checked><span></span></label></div>
 <div class="row"><span>Move ratings</span><label class="sw"><input type="checkbox" id="rtoggle" checked><span></span></label></div>
+<div class="row"><span>Ratings on board</span><label class="sw"><input type="checkbox" id="btoggle"><span></span></label></div>
 <div class="row"><span>Search depth</span><b id="dl">16</b></div>
 <input id="depth" type="range" min="1" max="30" value="16">
 <div class="row">
@@ -98,6 +101,7 @@ try { unlocked = localStorage.getItem("sfxAccepted") === "1"; } catch (e) {}
 try { autoOn = localStorage.getItem("sfxAuto") !== "0"; } catch (e) {}
 try { opening = localStorage.getItem("sfxOpening") || ""; } catch (e) {}
 try { ratingsOn = localStorage.getItem("sfxRate") !== "0"; } catch (e) {}
+try { boardOn = localStorage.getItem("sfxBoard") === "1"; } catch (e) {}
 $("depth").value = depth; $("dl").textContent = depth;
 $("auto").checked = autoOn;
 if (unlocked) $("gate").classList.add("hidden");
@@ -233,7 +237,8 @@ var moves = {};      // "prevKey>curKey" -> { prev, cur, uci, mover, to, capture
 var toByKey = {};    // position key -> destination square of the move that led there
 var mvByCur = {};    // position key -> that move record
 var needed = {};     // positions that still need analysis before a move can be rated
-var position = null, page = null, ratingsOn = true;
+var BV = 4;   // protocol version, must match the bookmarklet
+var position = null, page = null, ratingsOn = true, boardOn = false;
 
 function post(c) { if (ready) worker.postMessage(c); else queue.push(c); }
 function reply(m) { if (opener_ && replyOrigin) try { opener_.postMessage(m, replyOrigin); } catch (e) {} }
@@ -373,7 +378,7 @@ function pump() {                                        // use idle engine time
 function sendClass() {
   if (!position) return;
   var mv = moves[position.prevKey + ">" + position.key];
-  if (!ratingsOn) reply({ type: "sfx-class", key: position.key, clear: true });
+  if (!ratingsOn || !boardOn) reply({ type: "sfx-class", key: position.key, clear: true });
   else if (mv && mv.cls) reply({ type: "sfx-class", key: position.key, uci: mv.uci, cls: mv.cls, color: CMAP[mv.cls].color, icon: ICONS[mv.cls] });
 }
 
@@ -531,6 +536,9 @@ window.addEventListener("message", function (ev) {
   if (!/^[1-8pnbrqkPNBRQK\/]+$/.test(m.placement) || !/^[wb]$/.test(m.turn) || !/^([KQkq]+|-)$/.test(m.castling) || !/^([a-h][36]|-)$/.test(m.ep)) return;
   if (typeof m.key !== "string" || m.key.length > 200) return;
   $("link").textContent = "connected";
+  var stale = m.bv !== BV;
+  $("warn").textContent = stale ? "Your Ch3ckmatr bookmark is out of date. Delete it and drag the green button from index.html onto your bookmarks bar again." : "";
+  $("warn").classList.toggle("hidden", !stale);
   if (typeof m.page === "string" && m.page !== page) { if (page !== null) resetTally(); page = m.page; }   // new game = new tally
   m.prevKey = typeof m.prevKey === "string" ? m.prevKey : null;
   position = m;
@@ -582,7 +590,13 @@ $("rtoggle").onchange = function () {
   ratingsOn = this.checked;
   try { localStorage.setItem("sfxRate", ratingsOn ? "1" : "0"); } catch (e) {}
   $("rate").classList.toggle("hidden", !ratingsOn);
+  $("btoggle").disabled = !ratingsOn;
   if (ratingsOn) settle(); else sendClass();
+};
+$("btoggle").onchange = function () {
+  boardOn = this.checked;
+  try { localStorage.setItem("sfxBoard", boardOn ? "1" : "0"); } catch (e) {}
+  sendClass();
 };
 
 document.addEventListener("keydown", function (e) {
@@ -593,9 +607,10 @@ document.addEventListener("keydown", function (e) {
 });
 
 $("rtoggle").checked = ratingsOn; $("rate").classList.toggle("hidden", !ratingsOn);
+$("btoggle").checked = boardOn; $("btoggle").disabled = !ratingsOn;
 buildTable(); render();
 computeBook("w");
 startEngine();
-if (opener_) { try { opener_.postMessage({ type: "sfx-ready" }, "*"); } catch (e) {} }
+if (opener_) { try { opener_.postMessage({ type: "sfx-ready", ver: BV }, "*"); } catch (e) {} }
 else $("link").textContent = "open via the bookmarklet";
 </script></body></html>
