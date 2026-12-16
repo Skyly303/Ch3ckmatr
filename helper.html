@@ -46,6 +46,17 @@
 <div class="row"><span class="dim">Best move</span><span id="best">–</span></div>
 <div id="pv"></div>
 <div class="row"><span>Auto-analyze</span><label class="sw"><input type="checkbox" id="auto" checked><span></span></label></div>
+<div class="row">
+  <span>Arrow color</span>
+  <select id="color">
+    <option value="green">Green</option>
+    <option value="blue">Blue</option>
+    <option value="red">Red</option>
+    <option value="yellow">Yellow</option>
+    <option value="purple">Purple</option>
+    <option value="orange">Orange</option>
+  </select>
+</div>
 <div class="row"><span>Search depth</span><b id="dl">16</b></div>
 <input id="depth" type="range" min="1" max="30" value="16">
 <div class="row">
@@ -57,14 +68,17 @@
 <script>
 "use strict";
 var $ = function (id) { return document.getElementById(id); };
-var worker, ready = false, queue = [], pending = [], active = null, last = null;
-var depth = 16, side = "auto", replyOrigin = null, unlocked = false, autoOn = true;
+var worker, ready = false, queue = [], pending = [], active = null, last = null, lastMsg = null;
+var depth = 16, side = "auto", replyOrigin = null, unlocked = false, autoOn = true, color = "green";
+var COLOR_NAMES = ["green", "blue", "red", "yellow", "purple", "orange"];
 var opener_ = window.opener || (window.parent !== window ? window.parent : null);
 try { depth = +localStorage.getItem("sfxDepth") || 16; } catch (e) {}
 try { unlocked = localStorage.getItem("sfxAccepted") === "1"; } catch (e) {}
 try { autoOn = localStorage.getItem("sfxAuto") !== "0"; } catch (e) {}
+try { var c = localStorage.getItem("sfxColor"); if (COLOR_NAMES.indexOf(c) >= 0) color = c; } catch (e) {}
 $("depth").value = depth; $("dl").textContent = depth;
 $("auto").checked = autoOn;
+$("color").value = color;
 if (unlocked) $("gate").classList.add("hidden");
 
 function post(c) { if (ready) worker.postMessage(c); else queue.push(c); }
@@ -85,7 +99,11 @@ function winPct(sc) {
   var cp = Math.max(-1500, Math.min(1500, sc.cp));
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 }
-function reply(m) { if (opener_ && replyOrigin) try { opener_.postMessage(m, replyOrigin); } catch (e) {} }
+function reply(m) {
+  m.color = color;
+  lastMsg = m;
+  if (opener_ && replyOrigin) try { opener_.postMessage(m, replyOrigin); } catch (e) {}
+}
 
 function startEngine() {
   worker = new Worker("engine/stockfish-19-lite-single.js");
@@ -158,6 +176,12 @@ $("auto").onchange = function () {
   try { localStorage.setItem("sfxAuto", autoOn ? "1" : "0"); } catch (e) {}
   if (autoOn) analyze();
   else $("status").textContent = "Auto-analyze is off. Press Re-analyze.";
+};
+$("color").onchange = function () {
+  if (COLOR_NAMES.indexOf(this.value) < 0) return;
+  color = this.value;
+  try { localStorage.setItem("sfxColor", color); } catch (e) {}
+  if (lastMsg) reply(lastMsg);   // redraw the current arrow in the new color
 };
 $("depth").oninput = function () { $("dl").textContent = this.value; };
 $("depth").onchange = function () { depth = +this.value; try { localStorage.setItem("sfxDepth", depth); } catch (e) {} if (autoOn) analyze(); };
