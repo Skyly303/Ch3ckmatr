@@ -1,7 +1,11 @@
 Ch3ckmatr bookmarklet, only for analysis, bots and not allowed for use in online games. No cheating!
-When using this bookmarklet in any way. You accept that if you get banned from this, I have no responsibility at all from your punishment! The smartest checkmate bookmarklet out there. Thanks for using this!
+
+> [!NOTE]
+> When using this bookmarklet in any way. You accept that if you get banned from this, I have no responsibility at all from your punishment!
+
+> The smartest checkmate bookmarklet out there. Thanks for using this!
 
 <img src="https://i.imgur.com/gniDvf6.png" alt="Fun Games for Baby meme" width="400" height="400">
 
-<sub>Your small text goes here.</sub>
+<sub>Coded with Claude AI and ideas from the dev.</sub>
 
