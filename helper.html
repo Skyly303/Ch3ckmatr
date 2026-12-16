@@ -12,7 +12,11 @@
   .bar{flex:1;height:14px;background:#1a1a1a;border-radius:7px;overflow:hidden;border:1px solid #3d3a37}
   #fill{height:100%;width:50%;background:#f2f2f2;transition:width .25s}
   #best{font-weight:700;color:#7fc46a}
-  #pv{color:#bdbab6;word-break:break-word;min-height:2.8em}
+  #lines{margin:8px 0}
+  .ln{display:flex;align-items:center;gap:8px;margin:4px 0;font-variant-numeric:tabular-nums}
+  .ln i{width:12px;height:12px;border-radius:50%;flex:none}
+  .ln .sc{width:48px;flex:none}
+  .ln .mv{color:#bdbab6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   input[type=range]{width:100%;accent-color:#7fa650}
   select,button{background:#3a3733;color:#e8e6e3;border:1px solid #4d4944;border-radius:5px;padding:4px 8px;font:inherit;cursor:pointer}
   button:disabled{opacity:.45;cursor:not-allowed}
@@ -44,19 +48,12 @@
 <h1><span>Ch3ckmatr</span><span class="dim" id="link">waiting for chess.com…</span></h1>
 <div class="evalrow"><div id="eval">–</div><div class="bar"><div id="fill"></div></div></div>
 <div class="row"><span class="dim">Best move</span><span id="best">–</span></div>
-<div id="pv"></div>
-<div class="row"><span>Auto-analyze</span><label class="sw"><input type="checkbox" id="auto" checked><span></span></label></div>
-<div class="row">
-  <span>Arrow color</span>
-  <select id="color">
-    <option value="green">Green</option>
-    <option value="blue">Blue</option>
-    <option value="red">Red</option>
-    <option value="yellow">Yellow</option>
-    <option value="purple">Purple</option>
-    <option value="orange">Orange</option>
-  </select>
+<div id="lines">
+  <div class="ln"><i style="background:#7fc46a"></i><b class="sc">–</b><span class="mv">–</span></div>
+  <div class="ln"><i style="background:#ffd84a"></i><b class="sc">–</b><span class="mv">–</span></div>
+  <div class="ln"><i style="background:#ff5c5c"></i><b class="sc">–</b><span class="mv">–</span></div>
 </div>
+<div class="row"><span>Auto-analyze</span><label class="sw"><input type="checkbox" id="auto" checked><span></span></label></div>
 <div class="row"><span>Search depth</span><b id="dl">16</b></div>
 <input id="depth" type="range" min="1" max="30" value="16">
 <div class="row">
@@ -68,26 +65,25 @@
 <script>
 "use strict";
 var $ = function (id) { return document.getElementById(id); };
-var worker, ready = false, queue = [], pending = [], active = null, last = null, lastMsg = null;
-var depth = 16, side = "auto", replyOrigin = null, unlocked = false, autoOn = true, color = "green";
-var COLOR_NAMES = ["green", "blue", "red", "yellow", "purple", "orange"];
+var worker, ready = false, queue = [], pending = [], active = null, last = null, lines = [null, null, null];
+var depth = 16, side = "auto", replyOrigin = null, unlocked = false, autoOn = true;
 var opener_ = window.opener || (window.parent !== window ? window.parent : null);
 try { depth = +localStorage.getItem("sfxDepth") || 16; } catch (e) {}
 try { unlocked = localStorage.getItem("sfxAccepted") === "1"; } catch (e) {}
 try { autoOn = localStorage.getItem("sfxAuto") !== "0"; } catch (e) {}
-try { var c = localStorage.getItem("sfxColor"); if (COLOR_NAMES.indexOf(c) >= 0) color = c; } catch (e) {}
 $("depth").value = depth; $("dl").textContent = depth;
 $("auto").checked = autoOn;
-$("color").value = color;
 if (unlocked) $("gate").classList.add("hidden");
 
 function post(c) { if (ready) worker.postMessage(c); else queue.push(c); }
 
 function parseInfo(line) {
   if (line.indexOf("info ") !== 0 || line.indexOf(" pv ") < 0) return null;
-  var d = / depth (\d+)/.exec(line), s = / score (cp|mate) (-?\d+)/.exec(line);
+  var d = / depth (\d+)/.exec(line), s = / score (cp|mate) (-?\d+)/.exec(line), m = / multipv (\d+)/.exec(line);
   if (!d || !s || / (lowerbound|upperbound)/.test(line)) return null;
-  return { depth: +d[1], type: s[1], value: +s[2], pv: line.split(" pv ")[1].trim().split(/\s+/) };
+  var mpv = m ? +m[1] : 1;
+  if (mpv < 1 || mpv > 3) return null;
+  return { depth: +d[1], type: s[1], value: +s[2], mpv: mpv, pv: line.split(" pv ")[1].trim().split(/\s+/) };
 }
 function fmt(sc) {
   if (sc.mate !== undefined) return sc.mate === 0 ? "0-1" : (sc.mate < 0 ? "-" : "") + "M" + Math.abs(sc.mate);
@@ -99,10 +95,21 @@ function winPct(sc) {
   var cp = Math.max(-1500, Math.min(1500, sc.cp));
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 }
-function reply(m) {
-  m.color = color;
-  lastMsg = m;
-  if (opener_ && replyOrigin) try { opener_.postMessage(m, replyOrigin); } catch (e) {}
+function reply(m) { if (opener_ && replyOrigin) try { opener_.postMessage(m, replyOrigin); } catch (e) {} }
+
+function renderLines() {
+  var rows = document.querySelectorAll("#lines .ln");
+  for (var i = 0; i < 3; i++) {
+    var l = lines[i];
+    rows[i].querySelector(".sc").textContent = l ? fmt(l.sc) : "–";
+    rows[i].querySelector(".mv").textContent = l ? l.pv.slice(0, 5).join(" ") : "–";
+  }
+}
+function clearLines() { lines = [null, null, null]; renderLines(); }
+function sendMoves(done) {
+  var moves = [];
+  for (var i = 0; i < 3; i++) if (lines[i]) moves.push(lines[i].pv[0]);
+  reply({ type: "sfx-move", key: active.key, moves: moves, depth: last ? last.depth : depth, done: !!done });
 }
 
 function startEngine() {
@@ -113,7 +120,10 @@ function startEngine() {
 }
 function onLine(line) {
   if (line === "uciok") {
-    ready = true; worker.postMessage("setoption name Hash value 32"); worker.postMessage("isready");
+    ready = true;
+    worker.postMessage("setoption name Hash value 32");
+    worker.postMessage("setoption name MultiPV value 3");
+    worker.postMessage("isready");
     queue.splice(0).forEach(function (c) { worker.postMessage(c); });
     $("status").textContent = "Engine ready"; return;
   }
@@ -121,21 +131,30 @@ function onLine(line) {
     var id = pending.shift();
     if (!active || active.id !== id) return;
     var mv = line.split(/\s+/)[1];
-    if (!mv || mv === "(none)") { $("best").textContent = "–"; $("pv").textContent = ""; $("status").textContent = "No legal moves (game over)"; reply({ type: "sfx-move", key: active.key, uci: "(none)" }); return; }
-    $("best").textContent = mv;
+    if (!mv || mv === "(none)") {
+      $("best").textContent = "–"; clearLines();
+      $("status").textContent = "No legal moves (game over)";
+      reply({ type: "sfx-move", key: active.key, moves: [] });
+      return;
+    }
+    if (lines[0]) $("best").textContent = lines[0].pv[0];
     $("status").textContent = "Done · depth " + (last ? last.depth : depth);
-    reply({ type: "sfx-move", key: active.key, uci: mv, done: true });
+    sendMoves(true);
     return;
   }
   if (!active || pending.length > 1) return;
   var info = parseInfo(line); if (!info) return;
   var sign = active.turn === "w" ? 1 : -1;
   var sc = info.type === "mate" ? { mate: info.value * sign } : { cp: info.value * sign };
+  lines[info.mpv - 1] = { sc: sc, pv: info.pv, depth: info.depth };
   last = { depth: info.depth };
-  $("eval").textContent = fmt(sc); $("fill").style.width = winPct(sc).toFixed(1) + "%";
-  $("best").textContent = info.pv[0]; $("pv").textContent = info.pv.slice(0, 8).join(" ");
+  if (info.mpv === 1) {
+    $("eval").textContent = fmt(sc); $("fill").style.width = winPct(sc).toFixed(1) + "%";
+    $("best").textContent = info.pv[0];
+  }
+  renderLines();
   $("status").textContent = "Depth " + info.depth + " / " + depth + " …";
-  if (info.depth >= Math.min(6, depth)) reply({ type: "sfx-move", key: active.key, uci: info.pv[0], depth: info.depth });
+  if (info.depth >= Math.min(6, depth)) sendMoves(false);
 }
 
 var position = null;
@@ -146,7 +165,8 @@ function analyze() {
   if (pending.length) post("stop");
   active = { id: Date.now() + Math.random(), key: position.key, turn: turn };
   pending.push(active.id); last = null;
-  $("eval").textContent = "…"; $("best").textContent = "…"; $("pv").textContent = ""; $("status").textContent = "Thinking…";
+  clearLines();
+  $("eval").textContent = "…"; $("best").textContent = "…"; $("status").textContent = "Thinking…";
   post("position fen " + fen); post("go depth " + depth);
 }
 
@@ -176,12 +196,6 @@ $("auto").onchange = function () {
   try { localStorage.setItem("sfxAuto", autoOn ? "1" : "0"); } catch (e) {}
   if (autoOn) analyze();
   else $("status").textContent = "Auto-analyze is off. Press Re-analyze.";
-};
-$("color").onchange = function () {
-  if (COLOR_NAMES.indexOf(this.value) < 0) return;
-  color = this.value;
-  try { localStorage.setItem("sfxColor", color); } catch (e) {}
-  if (lastMsg) reply(lastMsg);   // redraw the current arrow in the new color
 };
 $("depth").oninput = function () { $("dl").textContent = this.value; };
 $("depth").onchange = function () { depth = +this.value; try { localStorage.setItem("sfxDepth", depth); } catch (e) {} if (autoOn) analyze(); };
