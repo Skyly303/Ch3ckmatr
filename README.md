@@ -10,7 +10,6 @@ And also the instructions are the official site follow the instructions then you
 
 > The smartest checkmate bookmarklet out there. Thanks for using this!
 
-<img src="https://i.imgur.com/gniDvf6.png" alt="Fun Games for Baby meme" width="400" height="400"> <img src="https://i.imgur.com/PewkvJA.png" alt="Preview" width="312" height="512">
-
+<img src="https://i.imgur.com/PewkvJA.png" alt="Preview" width="312" height="512">           <img src="https://i.imgur.com/gniDvf6.png" alt="Fun Games for Baby meme" width="400" height="400">
 <sub>Coded with Claude AI and ideas from the dev.</sub>
 
