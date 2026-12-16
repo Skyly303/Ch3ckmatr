@@ -8,7 +8,7 @@ And also the instructions are the official site follow the instructions then you
 > [!WARNING]
 > When using this bookmarklet in any way. You accept that if you get banned from this, I have no responsibility at all from your punishment!
 
-> The smartest checkmate bookmarklet out there. Thanks for using this!
+> Preview here as I promised.
 
 <img src="https://i.imgur.com/PewkvJA.png" alt="Preview" width="312" height="512">
 
