@@ -4,7 +4,7 @@
 <style>
   :root{color-scheme:dark}
   html,body{height:100%}
-  body{margin:0;padding:14px;box-sizing:border-box;overflow-y:auto;background:#262421;color:#e8e6e3;font:14px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  body{margin:0;padding:14px 14px 70px;box-sizing:border-box;overflow-y:auto;background:#262421;color:#e8e6e3;font:14px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
   h1{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
   .dim{color:#9a9794}.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0}
   #eval{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;min-width:90px}
@@ -23,6 +23,15 @@
   #opening{max-width:190px}
   button:disabled{opacity:.45;cursor:not-allowed}
   #status{margin-top:10px}
+  /* spinning pawns in the bottom corners */
+  .corner{position:fixed;bottom:8px;width:52px;height:52px;perspective:400px;pointer-events:none;z-index:5}
+  #cl{left:10px}
+  #cr{right:10px}
+  .pawn{width:100%;height:100%;display:block;transform-style:preserve-3d;filter:drop-shadow(0 3px 5px rgba(0,0,0,.45))}
+  .spin-h{animation:spinY 3s linear infinite}
+  .spin-v{animation:spinX 3s linear infinite}
+  @keyframes spinY{to{transform:rotateY(360deg)}}
+  @keyframes spinX{to{transform:rotateX(360deg)}}
   /* toggle switch */
   .sw{position:relative;width:40px;height:22px;flex:none}
   .sw input{opacity:0;width:0;height:0;position:absolute}
@@ -65,6 +74,10 @@
   <button id="again">Re-analyze</button>
 </div>
 <div id="status" class="dim">Starting engine…</div>
+
+<!-- bottom left: spins horizontally (turntable) / bottom right: spins vertically (end over end) -->
+<div class="corner" id="cl"><img class="pawn spin-h" src="ch3ckmatr.png" alt=""></div>
+<div class="corner" id="cr"><img class="pawn spin-v" src="ch3ckmatr.png" alt=""></div>
 
 <script>
 "use strict";
