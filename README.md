@@ -9,7 +9,7 @@ And also the instructions are the official site follow the instructions then you
 > When using this bookmarklet in any way. You accept that if you get banned from this, I have no responsibility at all from your punishment!
 
 > The smartest checkmate bookmarklet out there. Thanks for using this!
-<img src="https://i.imgur.com/PewkvJA.png" alt="Preview" width="256" height="512">
+<img src="https://i.imgur.com/PewkvJA.png" alt="Preview" width="300" height="512">
 
 <img src="https://i.imgur.com/gniDvf6.png" alt="Fun Games for Baby meme" width="400" height="400">
 
