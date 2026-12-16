@@ -23,18 +23,6 @@
   #opening{max-width:190px}
   button:disabled{opacity:.45;cursor:not-allowed}
   #status{margin-top:10px}
-  /* move ratings */
-  #rate{margin-top:12px;border-top:1px solid #3d3a37;padding-top:6px}
-  #rate .rt{font-weight:700;padding:4px 0}
-  .tbl{display:grid;grid-template-columns:1fr 44px 32px 44px;align-items:center;row-gap:4px;margin-top:6px}
-  .tbl .hd{text-align:center;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#9a9794}
-  .tbl .lab{font-weight:600;font-size:14px}
-  .tbl .n{font-weight:800;font-size:19px;text-align:center;font-variant-numeric:tabular-nums}
-  .tbl .n2{font-weight:700;font-size:15px;text-align:center;font-variant-numeric:tabular-nums}
-  .ic{width:24px;height:24px;border-radius:50%;margin:auto;flex:none;overflow:hidden}
-  .ic svg{display:block}
-  #last{display:flex;align-items:center;gap:8px;min-height:26px;margin:8px 0 2px}
-  #note{font-size:11px;margin-top:8px}
   /* toggle switch */
   .sw{position:relative;width:40px;height:22px;flex:none}
   .sw input{opacity:0;width:0;height:0;position:absolute}
@@ -50,7 +38,6 @@
   #gate input{margin-top:2px;accent-color:#7fa650}
   #unlock{background:#7fa650;border-color:#7fa650;color:#fff;font-weight:700;padding:7px 20px}
   .hidden{display:none!important}
-  #warn{background:#5a2323;border:1px solid #a33;border-radius:6px;padding:6px 8px;margin:0 0 10px;font-size:12.5px}
 </style></head><body>
 
 <div id="gate">
@@ -61,7 +48,6 @@
 </div>
 
 <h1><span>Ch3ckmatr</span><span class="dim" id="link">waiting for chess.com…</span></h1>
-<div id="warn" class="hidden"></div>
 <div class="evalrow"><div id="eval">–</div><div class="bar"><div id="fill"></div></div></div>
 <div class="row"><span class="dim">Best move</span><span id="best">–</span></div>
 <div class="row hidden" id="bookrow"><span class="dim">Book move</span><span id="book">–</span></div>
@@ -72,8 +58,6 @@
 </div>
 <div class="row"><span>Opening</span><select id="opening"><option value="">None (engine only)</option></select></div>
 <div class="row"><span>Auto-analyze</span><label class="sw"><input type="checkbox" id="auto" checked><span></span></label></div>
-<div class="row"><span>Move ratings</span><label class="sw"><input type="checkbox" id="rtoggle" checked><span></span></label></div>
-<div class="row"><span>Ratings on board</span><label class="sw"><input type="checkbox" id="btoggle"><span></span></label></div>
 <div class="row"><span>Search depth</span><b id="dl">16</b></div>
 <input id="depth" type="range" min="1" max="30" value="16">
 <div class="row">
@@ -81,18 +65,11 @@
   <button id="again">Re-analyze</button>
 </div>
 <div id="status" class="dim">Starting engine…</div>
-<div id="rate">
-  <div class="rt">Move ratings</div>
-  <div id="last" class="dim">Last move: –</div>
-  <div class="tbl" id="tbl"></div>
-  <div id="note" class="dim">Est. rating is a rough guess from average centipawn loss, not a Glicko rating. “Book” counts theory moves of the picked opening plus early, near-equal moves. Needs Auto-analyze on.</div>
-  <div class="row"><span></span><button id="reset">Reset move ratings</button></div>
-</div>
 
 <script>
 "use strict";
 var $ = function (id) { return document.getElementById(id); };
-var worker, ready = false, queue = [], pending = [], active = null;
+var worker, ready = false, queue = [], pending = [], active = null, last = null, lines = [null, null, null];
 var depth = 16, side = "auto", replyOrigin = null, unlocked = false, autoOn = true;
 var opening = "", bookMove = null, BOOKS = {};
 var opener_ = window.opener || (window.parent !== window ? window.parent : null);
@@ -100,8 +77,6 @@ try { depth = +localStorage.getItem("sfxDepth") || 16; } catch (e) {}
 try { unlocked = localStorage.getItem("sfxAccepted") === "1"; } catch (e) {}
 try { autoOn = localStorage.getItem("sfxAuto") !== "0"; } catch (e) {}
 try { opening = localStorage.getItem("sfxOpening") || ""; } catch (e) {}
-try { ratingsOn = localStorage.getItem("sfxRate") !== "0"; } catch (e) {}
-try { boardOn = localStorage.getItem("sfxBoard") === "1"; } catch (e) {}
 $("depth").value = depth; $("dl").textContent = depth;
 $("auto").checked = autoOn;
 if (unlocked) $("gate").classList.add("hidden");
@@ -189,61 +164,8 @@ function computeBook(turn) {
   $("book").style.color = bookMove ? "#7fc46a" : "#9a9794";
 }
 
-/* ---------- move ratings: categories (colours/icons follow chess.com's game review) ---------- */
-var CLASSES = [
-  ["brilliant",  "Brilliant",  "#26c2a3"],
-  ["great",      "Great",      "#749bbf"],
-  ["best",       "Best",       "#81b64c"],
-  ["excellent",  "Excellent",  "#81b64c"],
-  ["good",       "Good",       "#95b776"],
-  ["book",       "Book",       "#a88865"],
-  ["inaccuracy", "Inaccuracy", "#f7c631"],
-  ["mistake",    "Mistake",    "#ffa459"],
-  ["miss",       "Miss",       "#ff7769"],
-  ["blunder",    "Blunder",    "#fa412d"]
-];
-var CMAP = {};
-CLASSES.forEach(function (c) { CMAP[c[0]] = { name: c[1], color: c[2] }; });
-// icon shapes: text glyphs (!!, ?, ...) or 24x24 vector paths; drawn white on the coloured circle
-var ICONS = {
-  brilliant:  { t: "!!" },
-  great:      { t: "!" },
-  best:       { d: "M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.9 3.2 1.2-6.6L2.5 9.5l6.6-.9z" },
-  excellent:  { d: "M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z" },
-  good:       { d: "M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" },
-  book:       { d: "M2.5 5.5c3.2-.6 6.4-.2 8.7 1.2v12.6c-2.3-1.3-5.5-1.7-8.7-1.1zM21.5 5.5c-3.2-.6-6.4-.2-8.7 1.2v12.6c2.3-1.3 5.5-1.7 8.7-1.1z" },
-  inaccuracy: { t: "?!" },
-  mistake:    { t: "?" },
-  miss:       { d: "M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z" },
-  blunder:    { t: "??" }
-};
-function iconSvg(cls) {
-  var i = ICONS[cls], inner = i.t
-    ? '<text x="12" y="12.6" text-anchor="middle" dominant-baseline="central" font-family="Arial,Helvetica,sans-serif" font-weight="800" font-size="' + (i.t.length > 1 ? 12 : 15) + '" fill="#fff">' + i.t + "</text>"
-    : '<path d="' + i.d + '" fill="#fff" fill-rule="evenodd" transform="translate(4.8 4.8) scale(0.6)"/>';
-  return '<svg viewBox="0 0 24 24" width="100%" height="100%">' + inner + "</svg>";
-}
-
-/* Tunable thresholds. Losses are in win-probability percentage points, the same idea as
-   chess.com's "expected points lost" (0.02 = 2 points). */
-var T = { excellent: 2, good: 5, inaccuracy: 10, mistake: 20,   // loss <= value -> that class; above the last -> blunder
-          bookPlies: 12,                                          // first 6 moves each can count as "Book"
-          greatGap: 15,                                           // best move beats the 2nd-best by this many points
-          sacMaterial: 2 };                                       // pawns of material given up for "Brilliant"
-
-/* ---------- state ---------- */
-var evals = {};      // position key -> { placement, castling, ep, turnUsed, lines{1..3}, depth, done, term, best, ply }
-var moves = {};      // "prevKey>curKey" -> { prev, cur, uci, mover, to, captured, cls, loss, cpl, acc, ply }
-var toByKey = {};    // position key -> destination square of the move that led there
-var mvByCur = {};    // position key -> that move record
-var needed = {};     // positions that still need analysis before a move can be rated
-var BV = 4;   // protocol version, must match the bookmarklet
-var position = null, page = null, ratingsOn = true, boardOn = false;
-
 function post(c) { if (ready) worker.postMessage(c); else queue.push(c); }
-function reply(m) { if (opener_ && replyOrigin) try { opener_.postMessage(m, replyOrigin); } catch (e) {} }
 
-/* ---------- scores (always stored from White's point of view) ---------- */
 function parseInfo(line) {
   if (line.indexOf("info ") !== 0 || line.indexOf(" pv ") < 0) return null;
   var d = / depth (\d+)/.exec(line), s = / score (cp|mate) (-?\d+)/.exec(line), m = / multipv (\d+)/.exec(line);
@@ -257,199 +179,35 @@ function fmt(sc) {
   var v = sc.cp / 100, s = Math.abs(v).toFixed(1);
   return s === "0.0" ? "0.0" : (v < 0 ? "-" : "") + s;
 }
-function winPct(sc) {                                   // White's winning chance, 0-100
+function winPct(sc) {
   if (sc.mate !== undefined) return sc.mate > 0 ? 100 : 0;
   var cp = Math.max(-1500, Math.min(1500, sc.cp));
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 }
-function cpOf(sc) {
-  if (sc.mate !== undefined) return sc.mate > 0 ? 1000 : -1000;
-  return Math.max(-1000, Math.min(1000, sc.cp));
-}
-function recWin(r, line) {
-  if (r.term) return r.term === "mate" ? (r.turnUsed === "w" ? 0 : 100) : 50;
-  return winPct((line || r.lines[1]).sc);
-}
-function recCp(r, line) {
-  if (r.term) return r.term === "mate" ? (r.turnUsed === "w" ? -1000 : 1000) : 0;
-  return cpOf((line || r.lines[1]).sc);
-}
-function pov(x, me, pct) { return me === "w" ? x : (pct ? 100 - x : -x); }
+function reply(m) { if (opener_ && replyOrigin) try { opener_.postMessage(m, replyOrigin); } catch (e) {} }
 
-/* ---------- tiny board model, only used to spot sacrifices along the engine's line ---------- */
-var VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-function parseGrid(pl) {
-  var g = [], i;
-  for (i = 0; i < 64; i++) g.push("");
-  pl.split("/").forEach(function (row, ri) {
-    var r = 7 - ri, f = 0;
-    for (var c = 0; c < row.length; c++) { var ch = row[c]; if (/\d/.test(ch)) f += +ch; else { g[r * 8 + f] = ch; f++; } }
-  });
-  return g;
-}
-function sqI(s) { return (s.charCodeAt(1) - 49) * 8 + (s.charCodeAt(0) - 97); }
-function applyMove(g, u) {
-  var f = sqI(u.substr(0, 2)), t = sqI(u.substr(2, 2));
-  if (!(f >= 0 && f < 64 && t >= 0 && t < 64) || !g[f]) return false;
-  var p = g[f], lp = p.toLowerCase();
-  if (lp === "p" && f % 8 !== t % 8 && !g[t]) g[(f >> 3) * 8 + (t % 8)] = "";                 // en passant
-  if (lp === "k" && Math.abs((f % 8) - (t % 8)) === 2) {                                        // castling
-    var r = f >> 3;
-    if (t % 8 === 6) { g[r * 8 + 5] = g[r * 8 + 7]; g[r * 8 + 7] = ""; } else { g[r * 8 + 3] = g[r * 8]; g[r * 8] = ""; }
-  }
-  g[t] = u.length > 4 ? (p === p.toUpperCase() ? u[4].toUpperCase() : u[4]) : p; g[f] = "";
-  return true;
-}
-function balance(g, me) {
-  var s = 0;
-  for (var i = 0; i < 64; i++) { var p = g[i]; if (!p) continue; var v = VAL[p.toLowerCase()]; s += (p === p.toUpperCase()) === (me === "w") ? v : -v; }
-  return s;
-}
-function isSacrifice(a, b, me) {
-  var before = balance(parseGrid(a.placement), me), g = parseGrid(b.placement);
-  var pv = b.lines[1] ? b.lines[1].pv : [], n = Math.min(pv.length, 6);
-  if (n % 2) n--;
-  for (var i = 0; i < n; i++) if (!applyMove(g, pv[i])) break;
-  return balance(g, me) - before <= -T.sacMaterial;
-}
-function bookMoveFor(pl, turn) {                         // theory move of the opening picked in the menu, if any
-  if (!opening) return null;
-  var map = BOOKS[opening] || (BOOKS[opening] = buildBook(opening));
-  return map[pl + " " + turn] || null;
-}
-
-/* ---------- classification ---------- */
-function ok(r) {                                         // is this position analysed well enough to rate a move?
-  if (!r) return false;
-  if (r.term) return true;
-  if (!r.lines[1]) return false;
-  if (r.done) return true;
-  return !(active && active.key === r.key) && r.depth >= Math.min(depth, 10);
-}
-function classify(mv, a, b) {
-  var me = mv.mover;
-  var wBest = pov(recWin(a), me, true), wAfter = pov(recWin(b), me, true);
-  var isBest = mv.uci === a.lines[1].pv[0];
-  var loss = isBest ? 0 : Math.max(0, wBest - wAfter);
-  var cpl = isBest ? 0 : Math.max(0, pov(recCp(a), me, false) - pov(recCp(b), me, false));
-  var cls = loss < 0.5 ? "best" : loss <= T.excellent ? "excellent" : loss <= T.good ? "good" :
-            loss <= T.inaccuracy ? "inaccuracy" : loss <= T.mistake ? "mistake" : "blunder";
-
-  var wSecond = a.lines[2] ? pov(recWin(a, a.lines[2]), me, true) : null;
-  var prevMv = mvByCur[mv.prev];
-  var recapture = mv.captured && toByKey[mv.prev] === mv.to;
-  var bookHit = bookMoveFor(a.placement, a.turnUsed) === mv.uci;
-
-  if (bookHit) {
-    cls = "book";                                                    // theory move of the opening picked in the menu
-  } else if ((cls === "best" || cls === "excellent") && wBest <= 80 && wAfter >= 45 && !b.term && isSacrifice(a, b, me)) {
-    cls = "brilliant";                                               // sound sacrifice, not already winning
-  } else if (mv.ply !== undefined && mv.ply <= T.bookPlies && loss <= 3 && wBest >= 30 && wBest <= 70) {
-    cls = "book";                                                    // early, near-equal move: treated as opening theory
-  } else if (loss < 1 && wSecond !== null && wBest - wSecond >= T.greatGap && wBest < 97 && !recapture) {
-    cls = "great";                                                   // only move that keeps the position
-  } else if ((cls === "mistake" || cls === "blunder") && prevMv && (prevMv.cls === "mistake" || prevMv.cls === "blunder") &&
-             wBest >= 60 && wAfter >= 30) {
-    cls = "miss";                                                    // opponent erred, this move gave the chance away
-  }
-  mv.cls = cls; mv.loss = loss; mv.cpl = cpl;
-  mv.acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));   // Lichess accuracy curve
-}
-
-/* Rate every move whose two positions are analysed; remember which positions still need work. */
-function settle() {
-  needed = {};
-  Object.keys(moves).forEach(function (k) {
-    var mv = moves[k]; if (mv.cls || !ratingsOn) return;
-    var a = evals[mv.prev], b = evals[mv.cur];
-    if (ok(a) && ok(b)) classify(mv, a, b);
-    else { if (!ok(a)) needed[mv.prev] = 1; if (!ok(b)) needed[mv.cur] = 1; }
-  });
-  render(); sendClass(); pump();
-  if (!active && position) {
-    var cr = evals[position.key];
-    if (cr && cr.done && (cr.term || cr.lines[1])) $("status").textContent = "Done · depth " + (cr.depth || depth);
-  }
-}
-function pump() {                                        // use idle engine time to analyse positions needed for ratings
-  if (active || !unlocked || !autoOn || !ratingsOn) return;
-  for (var k in needed) { if (!ok(evals[k])) { startJob(evals[k], false); return; } }
-}
-function sendClass() {
-  if (!position) return;
-  var mv = moves[position.prevKey + ">" + position.key];
-  if (!ratingsOn || !boardOn) reply({ type: "sfx-class", key: position.key, clear: true });
-  else if (mv && mv.cls) reply({ type: "sfx-class", key: position.key, uci: mv.uci, cls: mv.cls, color: CMAP[mv.cls].color, icon: ICONS[mv.cls] });
-}
-
-/* ---------- tally + table ---------- */
-function buildTable() {
-  var h = '<div></div><div class="hd">White</div><div></div><div class="hd">Black</div>';
-  CLASSES.forEach(function (c) {
-    h += '<div class="lab">' + c[1] + '</div><div class="n" id="w-' + c[0] + '" style="color:' + c[2] + '">0</div>' +
-         '<div class="ic" style="background:' + c[2] + '">' + iconSvg(c[0]) + '</div><div class="n" id="b-' + c[0] + '" style="color:' + c[2] + '">0</div>';
-  });
-  h += '<div class="lab dim">Accuracy</div><div class="n2" id="w-acc">–</div><div></div><div class="n2" id="b-acc">–</div>';
-  h += '<div class="lab dim">Est. rating</div><div class="n2" id="w-elo">–</div><div></div><div class="n2" id="b-elo">–</div>';
-  $("tbl").innerHTML = h;
-}
-function render() {
-  var t = { w: { n: 0, cpl: 0, acc: 0, c: {} }, b: { n: 0, cpl: 0, acc: 0, c: {} } };
-  Object.keys(moves).forEach(function (k) {
-    var m = moves[k]; if (!m.cls) return;
-    var s = t[m.mover]; s.c[m.cls] = (s.c[m.cls] || 0) + 1; s.n++; s.cpl += m.cpl; s.acc += m.acc;
-  });
-  ["w", "b"].forEach(function (p) {
-    var s = t[p];
-    CLASSES.forEach(function (c) { $(p + "-" + c[0]).textContent = s.c[c[0]] || 0; });
-    $(p + "-acc").textContent = s.n ? (s.acc / s.n).toFixed(1) + "%" : "–";
-    // rough performance rating from average centipawn loss: 3100 * e^(-0.01 * ACPL)
-    $(p + "-elo").textContent = s.n >= 3 ? String(Math.round(3100 * Math.exp(-0.01 * s.cpl / s.n) / 10) * 10) : "–";
-  });
-  var mv = position && moves[position.prevKey + ">" + position.key], el = $("last");
-  if (mv && mv.cls) {
-    var c = CMAP[mv.cls];
-    el.innerHTML = '<span class="ic" style="background:' + c.color + ';margin:0">' + iconSvg(mv.cls) + '</span><span><b>' +
-      (mv.mover === "w" ? "White" : "Black") + " " + mv.uci + "</b> · " + c.name +
-      (mv.loss >= 0.5 ? ' <span class="dim">(−' + mv.loss.toFixed(1) + "% win chance)</span>" : "") + "</span>";
-    el.className = "";
-  } else { el.textContent = "Last move: –"; el.className = "dim"; }
-}
-function resetTally() { moves = {}; toByKey = {}; mvByCur = {}; needed = {}; render(); }
-
-/* ---------- engine ---------- */
-function renderLines(r) {
+function renderLines() {
   var rows = document.querySelectorAll("#lines .ln");
   for (var i = 0; i < 3; i++) {
-    var l = r && r.lines[i + 1];
+    var l = lines[i];
     rows[i].querySelector(".sc").textContent = l ? fmt(l.sc) : "–";
     rows[i].querySelector(".mv").textContent = l ? l.pv.slice(0, 5).join(" ") : "–";
   }
 }
-function sendMoves(r, key, done) {
-  var out = [], i;
-  if (bookMove) out.push(bookMove);
-  for (i = 1; i <= 3; i++) if (r.lines[i] && r.lines[i].pv[0] !== bookMove) out.push(r.lines[i].pv[0]);
-  reply({ type: "sfx-move", key: key, moves: out.slice(0, 3), depth: r.depth || depth, done: !!done });
+function clearLines() { lines = [null, null, null]; renderLines(); }
+function sendMoves(done) {
+  var moves = [], i;
+  if (bookMove) moves.push(bookMove);
+  for (i = 0; i < 3; i++) if (lines[i] && lines[i].pv[0] !== bookMove) moves.push(lines[i].pv[0]);
+  reply({ type: "sfx-move", key: active.key, moves: moves.slice(0, 3), depth: last ? last.depth : depth, done: !!done });
 }
+
 function startEngine() {
   worker = new Worker("engine/stockfish-19-lite-single.js");
   worker.onmessage = function (ev) { onLine(String(ev.data)); };
   worker.onerror = function (ev) { $("status").textContent = "Engine error: " + (ev.message || "could not start"); };
   worker.postMessage("uci");
 }
-function fen(r) { return r.placement + " " + r.turnUsed + " " + r.castling + " " + r.ep + " 0 1"; }
-function startJob(rec, live) {
-  if (pending.length) post("stop");
-  active = { id: Date.now() + Math.random(), key: rec.key, live: live, term: null };
-  pending.push(active.id);
-  rec.lines = {}; rec.depth = 0; rec.done = false; rec.term = null; rec.best = null;
-  if (live) { renderLines(null); $("eval").textContent = "…"; $("best").textContent = "…"; $("status").textContent = "Thinking…"; }
-  else $("status").textContent = "Rating an earlier move…";
-  post("position fen " + fen(rec)); post("go depth " + depth);
-}
-function isLive(job) { return job && job.live && position && position.key === job.key; }
-
 function onLine(line) {
   if (line === "uciok") {
     ready = true;
@@ -459,74 +217,49 @@ function onLine(line) {
     queue.splice(0).forEach(function (c) { worker.postMessage(c); });
     $("status").textContent = "Engine ready"; return;
   }
-  if (active && /^info depth 0 score (cp|mate) /.test(line)) { active.term = /score (cp|mate)/.exec(line)[1]; return; }
   if (line.indexOf("bestmove") === 0) {
     var id = pending.shift();
     if (!active || active.id !== id) return;
-    var job = active, rec = evals[job.key]; active = null;
     var mv = line.split(/\s+/)[1];
-    rec.done = true; rec.target = depth;
     if (!mv || mv === "(none)") {
-      rec.term = job.term === "cp" ? "stalemate" : "mate"; rec.best = null;
-      if (isLive(job)) { showRec(rec); reply({ type: "sfx-move", key: job.key, moves: [] }); }
-    } else {
-      rec.best = mv;
-      if (isLive(job)) { showRec(rec); sendMoves(rec, job.key, true); }
+      $("best").textContent = "–"; clearLines();
+      $("status").textContent = "No legal moves (game over)";
+      reply({ type: "sfx-move", key: active.key, moves: [] });
+      return;
     }
-    settle(); return;
+    if (lines[0]) $("best").textContent = lines[0].pv[0];
+    $("status").textContent = "Done · depth " + (last ? last.depth : depth);
+    sendMoves(true);
+    return;
   }
   if (!active || pending.length > 1) return;
   var info = parseInfo(line); if (!info) return;
-  var r = evals[active.key], sign = r.turnUsed === "w" ? 1 : -1;
+  var sign = active.turn === "w" ? 1 : -1;
   var sc = info.type === "mate" ? { mate: info.value * sign } : { cp: info.value * sign };
-  r.lines[info.mpv] = { sc: sc, pv: info.pv, depth: info.depth };
-  if (info.mpv === 1) r.depth = info.depth;
-  if (!isLive(active)) return;
+  lines[info.mpv - 1] = { sc: sc, pv: info.pv, depth: info.depth };
+  last = { depth: info.depth };
   if (info.mpv === 1) {
     $("eval").textContent = fmt(sc); $("fill").style.width = winPct(sc).toFixed(1) + "%";
     $("best").textContent = info.pv[0];
   }
-  renderLines(r);
+  renderLines();
   $("status").textContent = "Depth " + info.depth + " / " + depth + " …";
-  if (info.depth >= Math.min(6, depth)) sendMoves(r, active.key, false);
-}
-function showRec(r) {                                    // display a finished (fresh or cached) analysis
-  if (r.term) {
-    $("eval").textContent = r.term === "mate" ? (r.turnUsed === "w" ? "0-1" : "1-0") : "½-½";
-    $("fill").style.width = recWin(r).toFixed(1) + "%"; $("best").textContent = "–"; renderLines(null);
-    $("status").textContent = r.term === "mate" ? "Checkmate" : "Stalemate"; return;
-  }
-  var l = r.lines[1];
-  $("eval").textContent = fmt(l.sc); $("fill").style.width = winPct(l.sc).toFixed(1) + "%";
-  $("best").textContent = l.pv[0]; renderLines(r);
-  $("status").textContent = "Done · depth " + (r.depth || depth);
+  if (info.depth >= Math.min(6, depth)) sendMoves(false);
 }
 
-/* ---------- positions from the bookmarklet ---------- */
-function newRec(m, turn, ep, ply) {
-  return { key: m.key, placement: m.placement, castling: m.castling, ep: ep, turnUsed: turn,
-           lines: {}, depth: 0, done: false, target: 0, term: null, best: null, ply: ply };
-}
-function seed(m, ply) {                                  // remember a position's move number before it is analysed
-  var r = evals[m.key];
-  if (r) { if (ply !== undefined) r.ply = ply; return; }
-  evals[m.key] = newRec(m, m.turn, m.ep, ply);
-}
-function analyze(force) {
+var position = null;
+function analyze() {
   if (!position || !unlocked) return;
   var turn = side === "auto" ? position.turn : side, ep = side === "auto" ? position.ep : "-";
-  var old = evals[position.key];
-  if (!old || old.turnUsed !== turn || force) evals[position.key] = newRec(position, turn, ep, old ? old.ply : undefined);
-  var rec = evals[position.key];
+  var fen = position.placement + " " + turn + " " + position.castling + " " + ep + " 0 1";
+  if (pending.length) post("stop");
+  active = { id: Date.now() + Math.random(), key: position.key, turn: turn };
+  pending.push(active.id); last = null;
+  clearLines();
   computeBook(turn);
-  if (rec.done && rec.target >= depth && (rec.term || rec.lines[1])) {            // already analysed: reuse
-    showRec(rec);
-    if (rec.term) reply({ type: "sfx-move", key: position.key, moves: [] }); else sendMoves(rec, position.key, true);
-    settle(); return;
-  }
-  if (bookMove) reply({ type: "sfx-move", key: position.key, moves: [bookMove], depth: 0, done: false });  // book arrow right away
-  startJob(rec, true);
-  render();
+  if (bookMove) reply({ type: "sfx-move", key: active.key, moves: [bookMove], depth: 0, done: false });  // show the book arrow right away
+  $("eval").textContent = "…"; $("best").textContent = "…"; $("status").textContent = "Thinking…";
+  post("position fen " + fen); post("go depth " + depth);
 }
 
 window.addEventListener("message", function (ev) {
@@ -534,27 +267,8 @@ window.addEventListener("message", function (ev) {
   replyOrigin = ev.origin;
   var m = ev.data;
   if (!/^[1-8pnbrqkPNBRQK\/]+$/.test(m.placement) || !/^[wb]$/.test(m.turn) || !/^([KQkq]+|-)$/.test(m.castling) || !/^([a-h][36]|-)$/.test(m.ep)) return;
-  if (typeof m.key !== "string" || m.key.length > 200) return;
-  $("link").textContent = "connected";
-  var stale = m.bv !== BV;
-  $("warn").textContent = stale ? "Your Ch3ckmatr bookmark is out of date. Delete it and drag the green button from index.html onto your bookmarks bar again." : "";
-  $("warn").classList.toggle("hidden", !stale);
-  if (typeof m.page === "string" && m.page !== page) { if (page !== null) resetTally(); page = m.page; }   // new game = new tally
-  m.prevKey = typeof m.prevKey === "string" ? m.prevKey : null;
-  position = m;
-
-  var pl = m.played;
-  if (pl && m.prevKey && side === "auto" && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(pl.uci) && /^[wb]$/.test(pl.mover)) {
-    var pr = evals[m.prevKey], tk = m.prevKey + ">" + m.key;
-    if (pr && pr.turnUsed === pl.mover && pr.placement !== m.placement && !moves[tk]) {
-      var ply = pr.ply !== undefined ? pr.ply + 1 : undefined;
-      seed(m, ply);
-      moves[tk] = { prev: m.prevKey, cur: m.key, uci: pl.uci, mover: pl.mover, to: pl.uci.substr(2, 2), captured: !!pl.captured, ply: ply, cls: null };
-      toByKey[m.key] = moves[tk].to; mvByCur[m.key] = moves[tk];
-    }
-  }
-  if (m.start === true) seed(m, 0);
-  if (autoOn) analyze(false);
+  position = m; $("link").textContent = "connected";
+  if (autoOn) analyze();
   else if (unlocked) { computeBook(side === "auto" ? position.turn : side); $("status").textContent = "Auto-analyze is off. Press Re-analyze."; }
 });
 
@@ -565,7 +279,7 @@ $("unlock").onclick = function () {
   unlocked = true;
   try { localStorage.setItem("sfxAccepted", "1"); } catch (e) {}
   $("gate").classList.add("hidden");
-  if (position) analyze(false);
+  if (position) analyze();
 };
 
 /* controls */
@@ -573,31 +287,18 @@ $("opening").onchange = function () {
   opening = this.value;
   try { localStorage.setItem("sfxOpening", opening); } catch (e) {}
   computeBook(side === "auto" && position ? position.turn : side);
-  if (position) analyze(false);
+  if (position) analyze();
 };
 $("auto").onchange = function () {
   autoOn = this.checked;
   try { localStorage.setItem("sfxAuto", autoOn ? "1" : "0"); } catch (e) {}
-  if (autoOn) analyze(false);
+  if (autoOn) analyze();
   else $("status").textContent = "Auto-analyze is off. Press Re-analyze.";
 };
 $("depth").oninput = function () { $("dl").textContent = this.value; };
-$("depth").onchange = function () { depth = +this.value; try { localStorage.setItem("sfxDepth", depth); } catch (e) {} if (autoOn) analyze(false); };
-$("side").onchange = function () { side = this.value; if (autoOn) analyze(false); };
-$("again").onclick = function () { analyze(true); };
-$("reset").onclick = function () { resetTally(); sendClass(); };
-$("rtoggle").onchange = function () {
-  ratingsOn = this.checked;
-  try { localStorage.setItem("sfxRate", ratingsOn ? "1" : "0"); } catch (e) {}
-  $("rate").classList.toggle("hidden", !ratingsOn);
-  $("btoggle").disabled = !ratingsOn;
-  if (ratingsOn) settle(); else sendClass();
-};
-$("btoggle").onchange = function () {
-  boardOn = this.checked;
-  try { localStorage.setItem("sfxBoard", boardOn ? "1" : "0"); } catch (e) {}
-  sendClass();
-};
+$("depth").onchange = function () { depth = +this.value; try { localStorage.setItem("sfxDepth", depth); } catch (e) {} if (autoOn) analyze(); };
+$("side").onchange = function () { side = this.value; if (autoOn) analyze(); };
+$("again").onclick = analyze;
 
 document.addEventListener("keydown", function (e) {
   if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key === "e" || e.key === "E")) {
@@ -606,11 +307,8 @@ document.addEventListener("keydown", function (e) {
   }
 });
 
-$("rtoggle").checked = ratingsOn; $("rate").classList.toggle("hidden", !ratingsOn);
-$("btoggle").checked = boardOn; $("btoggle").disabled = !ratingsOn;
-buildTable(); render();
 computeBook("w");
 startEngine();
-if (opener_) { try { opener_.postMessage({ type: "sfx-ready", ver: BV }, "*"); } catch (e) {} }
+if (opener_) { try { opener_.postMessage({ type: "sfx-ready" }, "*"); } catch (e) {} }
 else $("link").textContent = "open via the bookmarklet";
 </script></body></html>
