@@ -17,8 +17,8 @@ code{background:#1f1d1b;padding:1px 5px;border-radius:4px}.dim{color:#9a9794}
 <ol>
 <li>Show your bookmarks bar (<code>Ctrl+Shift+B</code>) and <b>drag the green button onto it</b>.</li>
 <li>Open a chess.com analysis board, puzzle, bot game or finished game and click the bookmark.</li>
-<li>A floating panel shows the evaluation and best move, and an arrow is drawn on the board. Drag the panel by its title bar. A spinning pawn sits in the bottom left corner of the page.</li>
-<li><code>Ctrl+E</code> hides or shows the panel, arrow and pawn.</li>
+<li>A floating panel shows the evaluation and best move, and an arrow is drawn on the board. Drag the panel by its title bar.</li>
+<li><code>Ctrl+E</code> hides or shows the panel and arrow.</li>
 <li>Click the bookmark again to switch it off.</li>
 </ol>
 <p class="dim">Only for analysis and bot games.</p>
@@ -29,8 +29,7 @@ function bookmarklet(HELPER) {
   if (W.__sfxBM) { W.__sfxBM.stop(); return; }
 
   var ORIGIN = new URL(HELPER).origin;
-  var PAWN = new URL("ch3ckmatr.png", HELPER).href;
-  var panel = null, frame = null, pop = null, hidden = false, spinner = null, spinStyle = null;
+  var panel = null, frame = null, pop = null, hidden = false;
   var START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
   var boardEl = null, svg = null, poly = null;
   var candidate = null, analyzed = null, prevGrid = null, lost = {}, current = null, timer = null;
@@ -73,19 +72,6 @@ function bookmarklet(HELPER) {
     bar.addEventListener("pointerup", function () { drag = null; });
   }
 
-  /* ---------- spinning pawn, bottom left of the page ---------- */
-  function buildSpinner() {
-    spinStyle = document.createElement("style");
-    spinStyle.textContent = "@keyframes sfxspin{to{transform:rotateY(360deg)}}";
-    document.documentElement.appendChild(spinStyle);
-    spinner = document.createElement("img");
-    spinner.src = PAWN;
-    spinner.alt = "";
-    spinner.style.cssText = "position:fixed;left:16px;bottom:16px;width:64px;height:64px;z-index:2147483646;" +
-      "pointer-events:none;animation:sfxspin 3s linear infinite;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45));";
-    document.documentElement.appendChild(spinner);
-  }
-
   function fallbackToPopup() {
     if (!frame) return;
     if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
@@ -100,12 +86,10 @@ function bookmarklet(HELPER) {
   document.addEventListener("securitypolicyviolation", onCsp);
 
   buildPanel();
-  buildSpinner();
 
   /* ---------- show / hide (Ctrl+E) ---------- */
   function applyHidden() {
     if (panel) panel.style.display = hidden ? "none" : "block";
-    if (spinner) spinner.style.display = hidden ? "none" : "";
     if (svg) svg.style.display = hidden ? "none" : "";
   }
   function toggleHidden() { hidden = !hidden; applyHidden(); }
@@ -275,8 +259,6 @@ function bookmarklet(HELPER) {
     document.removeEventListener("securitypolicyviolation", onCsp);
     if (svg && svg.parentNode) svg.parentNode.removeChild(svg);
     if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
-    if (spinner && spinner.parentNode) spinner.parentNode.removeChild(spinner);
-    if (spinStyle && spinStyle.parentNode) spinStyle.parentNode.removeChild(spinStyle);
     try { if (pop) pop.close(); } catch (e) {}
     delete W.__sfxBM;
   }
