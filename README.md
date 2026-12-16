@@ -3,5 +3,5 @@ When using this bookmarklet in any way. You accept that if you get banned from t
 
 <img src="https://i.imgur.com/gniDvf6.png" alt="Fun Games for Baby meme" width="400" height="400">
 
-<small>Made with Claude AI and ideas from the developer.</small>
+<sub>Your small text goes here.</sub>
 
