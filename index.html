@@ -18,6 +18,7 @@ code{background:#1f1d1b;padding:1px 5px;border-radius:4px}.dim{color:#9a9794}
 <li>Show your bookmarks bar (<code>Ctrl+Shift+B</code>) and <b>drag the green button onto it</b>.</li>
 <li>Open a chess.com analysis board, puzzle, bot game or finished game and click the bookmark.</li>
 <li>A floating panel shows the evaluation and the top 3 moves. On the board, the best move is a green arrow, the second a yellow arrow and the third a red arrow. Drag the panel by its title bar.</li>
+<li>Every move you step through gets a rating (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder). The latest one shows as a badge on the board, and the panel keeps a White vs Black count with accuracy and an estimated rating. Needs Auto-analyze on.</li>
 <li><code>Ctrl+E</code> hides or shows the panel and arrows.</li>
 <li>Click the bookmark again to switch it off.</li>
 </ol>
@@ -30,6 +31,7 @@ function bookmarklet(HELPER) {
 
   var ORIGIN = new URL(HELPER).origin;
   var panel = null, frame = null, pop = null, hidden = false;
+  var PANEL_H = Math.max(420, Math.min(800, W.innerHeight - 32));
   var START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
   // best -> second -> third : green, yellow, red  [fill, stroke, size]
   var RANKS = [
@@ -37,21 +39,21 @@ function bookmarklet(HELPER) {
     ["#ffd84a", "#8a6d00", 0.8],
     ["#ff5c5c", "#8f1f1f", 0.65]
   ];
-  var boardEl = null, svg = null, polys = null;
+  var boardEl = null, svg = null, polys = null, badge = null, badgeC = null, badgeT = null;
   var candidate = null, analyzed = null, prevGrid = null, lost = {}, current = null, timer = null;
 
   /* ---------- helper window: floating panel (popup as fallback) ---------- */
   function target() { return frame ? frame.contentWindow : pop; }
 
   function openPopup() {
-    pop = W.open(HELPER, "sfxhelper", "width=340,height=500");
+    pop = W.open(HELPER, "sfxhelper", "width=360,height=820");
     if (!pop) alert("Popup blocked. Allow popups for this site, then click the bookmark again.");
     return !!pop;
   }
 
   function buildPanel() {
     panel = document.createElement("div");
-    panel.style.cssText = "position:fixed;top:16px;right:16px;width:340px;height:524px;z-index:2147483647;" +
+    panel.style.cssText = "position:fixed;top:16px;right:16px;width:340px;height:" + PANEL_H + "px;z-index:2147483647;" +
       "background:#262421;border:1px solid #4d4944;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.55);overflow:hidden;";
     var bar = document.createElement("div");
     bar.textContent = "Ch3ckmatr \u00b7 Ctrl+E hide";
@@ -59,7 +61,7 @@ function bookmarklet(HELPER) {
       "font:12px -apple-system,Segoe UI,Roboto,Arial,sans-serif;cursor:move;user-select:none;touch-action:none;";
     frame = document.createElement("iframe");
     frame.src = HELPER;
-    frame.style.cssText = "display:block;border:0;width:100%;height:500px;background:#262421;";
+    frame.style.cssText = "display:block;border:0;width:100%;height:" + (PANEL_H - 24) + "px;background:#262421;";
     panel.appendChild(bar); panel.appendChild(frame);
     document.documentElement.appendChild(panel);
 
@@ -148,6 +150,12 @@ function bookmarklet(HELPER) {
     for (var i = 0; i < ch.length; i++) { var p = cur[ch[i]]; if (!p) continue; var k = colorOf(p); if (c && c !== k) return null; c = k; }
     return c;
   }
+  // true if prev -> cur is one move by `mover`: every changed square is empty or holds a mover piece afterwards
+  function singleMove(prev, cur, mover) {
+    var ch = diff(prev, cur); if (!ch.length || ch.length > 4) return false;
+    for (var i = 0; i < ch.length; i++) { var p = cur[ch[i]]; if (p && colorOf(p) !== mover) return false; }
+    return true;
+  }
   function lastMove(g, hs) {
     var seen = {}, u = [];
     hs.forEach(function (h) { if (h >= 0 && !seen[h]) { seen[h] = 1; u.push(h); } });
@@ -213,6 +221,15 @@ function bookmarklet(HELPER) {
       svg.appendChild(p);
       polys[i] = p;
     }
+    // rating badge (Best, Blunder, ...) shown on the square the last move went to
+    badge = document.createElementNS(NS, "g"); badge.setAttribute("visibility", "hidden");
+    badgeC = document.createElementNS(NS, "circle");
+    badgeC.setAttribute("r", "25"); badgeC.setAttribute("stroke", "#fff"); badgeC.setAttribute("stroke-width", "3");
+    badgeT = document.createElementNS(NS, "text");
+    badgeT.setAttribute("text-anchor", "middle"); badgeT.setAttribute("dominant-baseline", "central");
+    badgeT.setAttribute("font-size", "28"); badgeT.setAttribute("font-weight", "800");
+    badgeT.setAttribute("fill", "#fff"); badgeT.setAttribute("font-family", "Arial,sans-serif");
+    badge.appendChild(badgeC); badge.appendChild(badgeT); svg.appendChild(badge);
     boardEl.appendChild(svg);
     applyHidden();
     return true;
@@ -226,7 +243,19 @@ function bookmarklet(HELPER) {
       polys[i].setAttribute("points", arrow(a[0], a[1], b[0], b[1], RANKS[i][2]));
     }
   }
-  function clearArrow() { if (polys) for (var i = 0; i < polys.length; i++) polys[i].setAttribute("points", ""); }
+  function clearArrow() {
+    if (polys) for (var i = 0; i < polys.length; i++) polys[i].setAttribute("points", "");
+    if (badge) badge.setAttribute("visibility", "hidden");
+  }
+  function drawBadge(m) {
+    if (!current || typeof m.uci !== "string" || m.uci.length < 4 || !ensureOverlay()) return;
+    if (!/^#[0-9a-f]{6}$/i.test(m.color) || typeof m.sym !== "string" || m.sym.length > 3) return;
+    var c = center(sqIndex(m.uci.substr(2, 2)), current.flipped);
+    var x = Math.min(772, c[0] + 36), y = Math.max(28, c[1] - 36);
+    badge.setAttribute("transform", "translate(" + x + "," + y + ")");
+    badgeC.setAttribute("fill", m.color); badgeT.textContent = m.sym;
+    badge.setAttribute("visibility", "visible");
+  }
 
   /* ---------- talking to the helper ---------- */
   function send(msg) { try { target().postMessage(msg, ORIGIN); } catch (e) {} }
@@ -239,6 +268,7 @@ function bookmarklet(HELPER) {
     else if (m.type === "sfx-move" && current && m.key === current.key) {
       if (Array.isArray(m.moves) && m.moves.length) drawMoves(m.moves.slice(0, 3).map(String)); else clearArrow();
     }
+    else if (m.type === "sfx-class" && current && m.key === current.key) drawBadge(m);
   }
   W.addEventListener("message", onMessage);
 
@@ -250,8 +280,17 @@ function bookmarklet(HELPER) {
     if (!mover && prevGrid && !jumped) mover = moverFromDiff(prevGrid, g);
     if (isStart || jumped) lost = {};
     var cast = castling(g), turn = mover ? (mover === "w" ? "b" : "w") : "w";
+    var played = null, prevKey = current ? current.key : null;
+    if (mv && prevGrid && !jumped && !isStart && singleMove(prevGrid, g, mv.mover)) {
+      var pp = prevGrid[mv.from], cp = g[mv.to];
+      if (pp && !g[mv.from] && cp && colorOf(pp) === mv.mover && colorOf(cp) === mv.mover) {
+        var promo = (pp === "P" || pp === "p") && cp.toLowerCase() !== "p" ? cp.toLowerCase() : "";
+        played = { uci: sqName(mv.from) + sqName(mv.to) + promo, mover: mv.mover, captured: !!prevGrid[mv.to] };
+      }
+    }
     prevGrid = g;
-    var msg = { type: "sfx-position", placement: placement(g), turn: turn, castling: cast, ep: ep, flipped: read.flipped };
+    var msg = { type: "sfx-position", placement: placement(g), turn: turn, castling: cast, ep: ep, flipped: read.flipped,
+                start: isStart, page: location.pathname, prevKey: played ? prevKey : null, played: played };
     msg.key = [msg.placement, turn, cast, ep].join(" ");
     current = { key: msg.key, msg: msg, flipped: read.flipped };
     send(msg);
@@ -281,6 +320,7 @@ function bookmarklet(HELPER) {
   W.__sfxBM = { stop: stop };
   timer = setInterval(tick, 150);
 }
+
 
 var helper = new URL("helper.html", location.href).href;
 var code = "(" + bookmarklet.toString() + ")(" + JSON.stringify(helper) + ");";
