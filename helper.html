@@ -4,15 +4,9 @@
 <style>
   :root{color-scheme:dark}
   html,body{height:100%}
-  body{margin:0;padding:14px 14px 80px;box-sizing:border-box;overflow-y:auto;background:#262421;color:#e8e6e3;font:14px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  body{margin:0;padding:14px;box-sizing:border-box;overflow-y:auto;background:#262421;color:#e8e6e3;font:14px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
   h1{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
   .dim{color:#9a9794}.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0}
-  .stage{perspective:500px;display:flex;justify-content:center}
-  .spin{width:84px;height:84px;display:block;animation:spin 3s linear infinite;transform-style:preserve-3d;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45))}
-  @keyframes spin{to{transform:rotateY(360deg)}}
-  /* pawn in the bottom left corner of the menu */
-  #corner{position:fixed;left:10px;bottom:8px;width:64px;height:64px;perspective:500px;pointer-events:none;z-index:5}
-  #corner .spin{width:64px;height:64px}
   #eval{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;min-width:90px}
   .evalrow{display:flex;align-items:center;gap:12px}
   .bar{flex:1;height:14px;background:#1a1a1a;border-radius:7px;overflow:hidden;border:1px solid #3d3a37}
@@ -32,7 +26,6 @@
   .sw input:checked+span:before{transform:translateX(18px)}
   /* disclaimer gate */
   #gate{position:fixed;inset:0;z-index:10;background:#262421;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px;text-align:center}
-  #gate .spin{width:70px;height:70px}
   #gate h2{margin:0;font-size:16px}
   #gate p{margin:0;font-size:12.5px;color:#bdbab6}
   #gate label{display:flex;gap:8px;align-items:flex-start;text-align:left;font-size:12.5px;cursor:pointer}
@@ -42,7 +35,6 @@
 </style></head><body>
 
 <div id="gate">
-  <div class="stage"><img class="spin" src="ch3ckmatr.png" alt=""></div>
   <h2>Before you continue</h2>
   <p>This menu is meant for analysis boards and bot games. Using it in any other way may break chess.com's fair play rules and can get your account banned.</p>
   <label><input type="checkbox" id="ok"><span>I accept that if I use this menu in any way and get banned, the creator is not responsible.</span></label>
@@ -61,8 +53,6 @@
   <button id="again">Re-analyze</button>
 </div>
 <div id="status" class="dim">Starting engine…</div>
-
-<div id="corner"><img class="spin" src="ch3ckmatr.png" alt=""></div>
 
 <script>
 "use strict";
