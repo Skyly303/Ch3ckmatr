@@ -13,7 +13,7 @@
     ["#ffd84a", "#8a6d00", 0.8],
     ["#ff5c5c", "#8f1f1f", 0.65]
   ];
-  var boardEl = null, svg = null, polys = null, badge = null, badgeC = null, badgeT = null;
+  var boardEl = null, svg = null, polys = null, badge = null, badgeC = null, badgeI = null;
   var candidate = null, analyzed = null, prevGrid = null, lost = {}, current = null, timer = null;
 
   /* ---------- helper window: floating panel (popup as fallback) ---------- */
@@ -199,11 +199,8 @@
     badge = document.createElementNS(NS, "g"); badge.setAttribute("visibility", "hidden");
     badgeC = document.createElementNS(NS, "circle");
     badgeC.setAttribute("r", "25"); badgeC.setAttribute("stroke", "#fff"); badgeC.setAttribute("stroke-width", "3");
-    badgeT = document.createElementNS(NS, "text");
-    badgeT.setAttribute("text-anchor", "middle"); badgeT.setAttribute("dominant-baseline", "central");
-    badgeT.setAttribute("font-size", "28"); badgeT.setAttribute("font-weight", "800");
-    badgeT.setAttribute("fill", "#fff"); badgeT.setAttribute("font-family", "Arial,sans-serif");
-    badge.appendChild(badgeC); badge.appendChild(badgeT); svg.appendChild(badge);
+    badgeI = document.createElementNS(NS, "g");
+    badge.appendChild(badgeC); badge.appendChild(badgeI); svg.appendChild(badge);
     boardEl.appendChild(svg);
     applyHidden();
     return true;
@@ -222,12 +219,26 @@
     if (badge) badge.setAttribute("visibility", "hidden");
   }
   function drawBadge(m) {
-    if (!current || typeof m.uci !== "string" || m.uci.length < 4 || !ensureOverlay()) return;
-    if (!/^#[0-9a-f]{6}$/i.test(m.color) || typeof m.sym !== "string" || m.sym.length > 3) return;
+    if (!current || typeof m.uci !== "string" || m.uci.length < 4 || !m.icon || !ensureOverlay()) return;
+    if (!/^#[0-9a-f]{6}$/i.test(m.color)) return;
+    var NS = "http://www.w3.org/2000/svg", el;
+    while (badgeI.firstChild) badgeI.removeChild(badgeI.firstChild);
+    if (typeof m.icon.t === "string" && /^[!?]{1,2}$/.test(m.icon.t)) {            // !! ! ?! ? ??
+      el = document.createElementNS(NS, "text");
+      el.setAttribute("text-anchor", "middle"); el.setAttribute("dominant-baseline", "central");
+      el.setAttribute("font-size", m.icon.t.length > 1 ? "23" : "30"); el.setAttribute("font-weight", "800");
+      el.setAttribute("fill", "#fff"); el.setAttribute("font-family", "Arial,sans-serif");
+      el.textContent = m.icon.t;
+    } else if (typeof m.icon.d === "string" && m.icon.d.length < 700 && /^[MmLlHhVvCcSsQqTtAaZz0-9 .,\-]+$/.test(m.icon.d)) {   // vector icon
+      el = document.createElementNS(NS, "path");
+      el.setAttribute("d", m.icon.d); el.setAttribute("fill", "#fff"); el.setAttribute("fill-rule", "evenodd");
+      el.setAttribute("transform", "translate(-15 -15) scale(1.25)");
+    } else return;
+    badgeI.appendChild(el);
     var c = center(sqIndex(m.uci.substr(2, 2)), current.flipped);
     var x = Math.min(772, c[0] + 36), y = Math.max(28, c[1] - 36);
     badge.setAttribute("transform", "translate(" + x + "," + y + ")");
-    badgeC.setAttribute("fill", m.color); badgeT.textContent = m.sym;
+    badgeC.setAttribute("fill", m.color);
     badge.setAttribute("visibility", "visible");
   }
 
@@ -242,7 +253,7 @@
     else if (m.type === "sfx-move" && current && m.key === current.key) {
       if (Array.isArray(m.moves) && m.moves.length) drawMoves(m.moves.slice(0, 3).map(String)); else clearArrow();
     }
-    else if (m.type === "sfx-class" && current && m.key === current.key) drawBadge(m);
+    else if (m.type === "sfx-class" && current && m.key === current.key) { if (m.clear) { if (badge) badge.setAttribute("visibility", "hidden"); } else drawBadge(m); }
   }
   W.addEventListener("message", onMessage);
 
