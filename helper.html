@@ -3,9 +3,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
   :root{color-scheme:dark}
-  body{margin:0;padding:14px;background:#262421;color:#e8e6e3;font:14px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-  h1{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
-  .dim{color:#9a9794}.row{display:flex;justify-content:space-between;gap:8px;margin:8px 0}
+  html,body{height:100%}
+  body{margin:0;padding:14px;box-sizing:border-box;overflow-y:auto;background:#262421;color:#e8e6e3;font:14px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  h1{font-size:15px;margin:0 0 4px;display:flex;justify-content:space-between;align-items:center}
+  .dim{color:#9a9794}.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0}
+  .stage{perspective:500px;display:flex;justify-content:center;margin:2px 0 6px}
+  .spin{width:84px;height:84px;display:block;animation:spin 3s linear infinite;transform-style:preserve-3d;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45))}
+  @keyframes spin{to{transform:rotateY(360deg)}}
   #eval{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;min-width:90px}
   .evalrow{display:flex;align-items:center;gap:12px}
   .bar{flex:1;height:14px;background:#1a1a1a;border-radius:7px;overflow:hidden;border:1px solid #3d3a37}
@@ -14,12 +18,40 @@
   #pv{color:#bdbab6;word-break:break-word;min-height:2.8em}
   input[type=range]{width:100%;accent-color:#7fa650}
   select,button{background:#3a3733;color:#e8e6e3;border:1px solid #4d4944;border-radius:5px;padding:4px 8px;font:inherit;cursor:pointer}
+  button:disabled{opacity:.45;cursor:not-allowed}
   #status{margin-top:10px}
+  /* toggle switch */
+  .sw{position:relative;width:40px;height:22px;flex:none}
+  .sw input{opacity:0;width:0;height:0;position:absolute}
+  .sw span{position:absolute;inset:0;background:#4d4944;border-radius:11px;cursor:pointer;transition:background .2s}
+  .sw span:before{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#e8e6e3;transition:transform .2s}
+  .sw input:checked+span{background:#7fa650}
+  .sw input:checked+span:before{transform:translateX(18px)}
+  /* disclaimer gate */
+  #gate{position:fixed;inset:0;z-index:10;background:#262421;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px;text-align:center}
+  #gate .spin{width:70px;height:70px}
+  #gate h2{margin:0;font-size:16px}
+  #gate p{margin:0;font-size:12.5px;color:#bdbab6}
+  #gate label{display:flex;gap:8px;align-items:flex-start;text-align:left;font-size:12.5px;cursor:pointer}
+  #gate input{margin-top:2px;accent-color:#7fa650}
+  #unlock{background:#7fa650;border-color:#7fa650;color:#fff;font-weight:700;padding:7px 20px}
+  .hidden{display:none!important}
 </style></head><body>
+
+<div id="gate">
+  <div class="stage"><img class="spin" src="ch3ckmatr.png" alt=""></div>
+  <h2>Before you continue</h2>
+  <p>This menu is meant for analysis boards and bot games. Using it in any other way may break chess.com's fair play rules and can get your account banned.</p>
+  <label><input type="checkbox" id="ok"><span>I accept that if I use this menu in any way and get banned, the creator is not responsible.</span></label>
+  <button id="unlock" disabled>Unlock menu</button>
+</div>
+
 <h1><span>Ch3ckmatr</span><span class="dim" id="link">waiting for chess.com…</span></h1>
+<div class="stage"><img class="spin" src="ch3ckmatr.png" alt=""></div>
 <div class="evalrow"><div id="eval">–</div><div class="bar"><div id="fill"></div></div></div>
 <div class="row"><span class="dim">Best move</span><span id="best">–</span></div>
 <div id="pv"></div>
+<div class="row"><span>Auto-analyze</span><label class="sw"><input type="checkbox" id="auto" checked><span></span></label></div>
 <div class="row"><span>Search depth</span><b id="dl">16</b></div>
 <input id="depth" type="range" min="1" max="30" value="16">
 <div class="row">
@@ -31,10 +63,14 @@
 "use strict";
 var $ = function (id) { return document.getElementById(id); };
 var worker, ready = false, queue = [], pending = [], active = null, last = null;
-var depth = 16, side = "auto", replyOrigin = null;
+var depth = 16, side = "auto", replyOrigin = null, unlocked = false, autoOn = true;
 var opener_ = window.opener || (window.parent !== window ? window.parent : null);
 try { depth = +localStorage.getItem("sfxDepth") || 16; } catch (e) {}
+try { unlocked = localStorage.getItem("sfxAccepted") === "1"; } catch (e) {}
+try { autoOn = localStorage.getItem("sfxAuto") !== "0"; } catch (e) {}
 $("depth").value = depth; $("dl").textContent = depth;
+$("auto").checked = autoOn;
+if (unlocked) $("gate").classList.add("hidden");
 
 function post(c) { if (ready) worker.postMessage(c); else queue.push(c); }
 
@@ -91,7 +127,7 @@ function onLine(line) {
 
 var position = null;
 function analyze() {
-  if (!position) return;
+  if (!position || !unlocked) return;
   var turn = side === "auto" ? position.turn : side, ep = side === "auto" ? position.ep : "-";
   var fen = position.placement + " " + turn + " " + position.castling + " " + ep + " 0 1";
   if (pending.length) post("stop");
@@ -107,11 +143,30 @@ window.addEventListener("message", function (ev) {
   var m = ev.data;
   if (!/^[1-8pnbrqkPNBRQK\/]+$/.test(m.placement) || !/^[wb]$/.test(m.turn) || !/^([KQkq]+|-)$/.test(m.castling) || !/^([a-h][36]|-)$/.test(m.ep)) return;
   position = m; $("link").textContent = "connected";
-  analyze();
+  if (autoOn) analyze();
+  else if (unlocked) { $("status").textContent = "Auto-analyze is off. Press Re-analyze."; }
 });
+
+/* disclaimer gate */
+$("ok").onchange = function () { $("unlock").disabled = !this.checked; };
+$("unlock").onclick = function () {
+  if (!$("ok").checked) return;
+  unlocked = true;
+  try { localStorage.setItem("sfxAccepted", "1"); } catch (e) {}
+  $("gate").classList.add("hidden");
+  if (position) analyze();
+};
+
+/* controls */
+$("auto").onchange = function () {
+  autoOn = this.checked;
+  try { localStorage.setItem("sfxAuto", autoOn ? "1" : "0"); } catch (e) {}
+  if (autoOn) analyze();
+  else $("status").textContent = "Auto-analyze is off. Press Re-analyze.";
+};
 $("depth").oninput = function () { $("dl").textContent = this.value; };
-$("depth").onchange = function () { depth = +this.value; try { localStorage.setItem("sfxDepth", depth); } catch (e) {} analyze(); };
-$("side").onchange = function () { side = this.value; analyze(); };
+$("depth").onchange = function () { depth = +this.value; try { localStorage.setItem("sfxDepth", depth); } catch (e) {} if (autoOn) analyze(); };
+$("side").onchange = function () { side = this.value; if (autoOn) analyze(); };
 $("again").onclick = analyze;
 
 document.addEventListener("keydown", function (e) {
